@@ -959,8 +959,12 @@ class NetJSONGraphRender {
     // modify this.data
     self.utils.mergeData(JSONData, self);
 
-    // Ensure nodes are unique by ID using the utility function
-    if (self.data.nodes && self.data.nodes.length > 0) {
+    // Ensure nodes are unique by ID if the utility function is available
+    if (
+      self.data.nodes &&
+      self.data.nodes.length > 0 &&
+      typeof self.utils.deduplicateNodesById === "function"
+    ) {
       self.data.nodes = self.utils.deduplicateNodesById(self.data.nodes);
     }
 

@@ -10,6 +10,26 @@ import NetJSONGraphUtil from "./netjsongraph.util";
  * - Manages data synchronization and state consistency
  * - Provides efficient updates without full re-rendering
  */
+function rebuildNodeLinkIndex(target, data) {
+  if (!target || !data || !Array.isArray(data.nodes)) {
+    return;
+  }
+  const nodeSet = new Set();
+  const index = {};
+  data.nodes.forEach((node) => {
+    nodeSet.add(node.id);
+    index[node.id] = node;
+  });
+  if (Array.isArray(data.links)) {
+    data.links.forEach((link) => {
+      if (nodeSet.has(link.source) && nodeSet.has(link.target)) {
+        index[`${link.source}~${link.target}`] = link;
+      }
+    });
+  }
+  target.nodeLinkIndex = index;
+}
+
 class NetJSONGraphUpdate extends NetJSONGraphUtil {
   /**
    * @function
@@ -25,9 +45,13 @@ class NetJSONGraphUpdate extends NetJSONGraphUtil {
 
   searchElements(url) {
     const self = this;
+    const cloneData = (data) =>
+      typeof structuredClone === "function"
+        ? structuredClone(data)
+        : JSON.parse(JSON.stringify(data));
     const searchHistory = {
       "": {
-        data: {...self.data},
+        data: cloneData(self.data),
         param: [...self.JSONParam],
       },
     };
@@ -35,15 +59,19 @@ class NetJSONGraphUpdate extends NetJSONGraphUtil {
     window.history.pushState({searchValue: ""}, "");
 
     window.onpopstate = (event) => {
-      if (searchHistory[event.state.searchValue]) {
+      const searchValue =
+        event.state && typeof event.state.searchValue === "string"
+          ? event.state.searchValue
+          : "";
+      if (searchHistory[searchValue]) {
         self.utils.JSONDataUpdate.call(
           self,
-          searchHistory[event.state.searchValue].data,
+          cloneData(searchHistory[searchValue].data),
         ).then(() => {
-          self.JSONParam = searchHistory[event.state.searchValue].param;
+          self.JSONParam = [...searchHistory[searchValue].param];
         });
       } else {
-        self.utils.JSONDataUpdate.call(self, url + event.state.searchValue);
+        self.utils.JSONDataUpdate.call(self, url + searchValue);
       }
     };
 
@@ -53,7 +81,8 @@ class NetJSONGraphUpdate extends NetJSONGraphUtil {
 
       if (
         !window.history.state ||
-        (window.history.state && window.history.state.searchValue !== searchValue)
+        (window.history.state &&
+          window.history.state.searchValue !== searchValue)
       ) {
         window.history.pushState({searchValue}, "");
         return self.utils.JSONDataUpdate.call(
@@ -63,7 +92,7 @@ class NetJSONGraphUpdate extends NetJSONGraphUtil {
           isRaw,
         ).then(() => {
           searchHistory[searchValue] = {
-            data: {...self.data},
+            data: cloneData(self.data),
             param: [...self.JSONParam],
           };
         });
@@ -106,6 +135,7 @@ class NetJSONGraphUpdate extends NetJSONGraphUtil {
             } else {
               self.utils.addData(JSONData, self);
             }
+            rebuildNodeLinkIndex(self, self.data);
           }
           // update metadata
           if (self.utils.isNetJSON(self.data)) {
@@ -184,6 +214,7 @@ class NetJSONGraphUpdate extends NetJSONGraphUtil {
    */
   overrideData(JSONData, self) {
     self.data = JSONData;
+    rebuildNodeLinkIndex(self, JSONData);
     if (!self.utils.isNetJSON(self.data)) {
       self.leaflet.geoJSON.removeFrom(self.leaflet);
     }

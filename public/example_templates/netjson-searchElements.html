@@ -1,46 +1,58 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>netjsongraph.js: basic example</title>
+    <title>netjsongraph.js: search elements example</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta charset="utf-8" />
     <!-- theme can be easily customized via css -->
     <link href="../lib/css/netjsongraph-theme.css" rel="stylesheet" />
     <link href="../lib/css/netjsongraph.css" rel="stylesheet" />
     <style>
-      .njg-searchBtn {
-        border: none;
-        border-radius: 5px;
-        padding: 4px 8px;
+      .njg-container .njg-searchContainer {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 2;
+        width: min(70%, 640px);
+        max-width: calc(100% - 140px);
+        display: flex;
+        gap: 8px;
+        align-items: center;
       }
 
-      .njg-searchInput {
-        padding: 4px;
-        border-radius: 5px;
-        border: none;
-        max-width: 70%;
+      .njg-searchLabel {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
       }
 
-      .njg-searchContainer {
-        margin: 0 auto;
-        width: 80%;
-        text-align: center;
-        left: 0;
-        right: 0;
+      .njg-container .njg-searchInput {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+        height: auto;
+        padding: 6px 10px;
+        border-radius: 5px;
+        border: 1px solid #ccc;
+      }
+
+      .njg-container .njg-searchBtn {
+        flex: 0 0 auto;
+        margin-left: 0;
+        border: none;
+        border-radius: 5px;
+        padding: 6px 12px;
+        cursor: pointer;
       }
 
       @media only screen and (max-width: 500px) {
-        .njg-searchInput {
-          width: 40%;
-        }
-        .njg-searchContainer {
-          width: 70%;
-        }
-      }
-
-      @media only screen and (max-width: 850px) and (min-width: 500px) {
-        .njg-searchInput {
-          width: 50%;
+        .njg-container .njg-searchContainer {
+          width: calc(100% - 110px);
+          max-width: none;
         }
       }
     </style>
@@ -48,56 +60,370 @@
 
   <body>
     <script type="text/javascript">
-      /*
-                  The demo is used to show the use of the `searchElements` function.
-                  For test, you can input `test` and click the `search` button.
-                  See the following comments for details.
-              */
-      // `graph` render defaultly.
+      // Render default graph, then wire a single form submit path with bundled fixtures.
       let graph = new NetJSONGraph("../assets/data/netjsonmap.json", {
         onReady: function () {
-          let searchContainer = document.createElement("div"),
-            searchInput = document.createElement("input"),
-            searchBtn = document.createElement("button"),
-            /*
-                              Pass in the url to listen to, and save the returned function.
-                              Please ensure that the return value of the api is the specified json format.
-                          */
-            searchFunc = this.utils.searchElements.call(
-              this,
-              "https://ee3bdf59-d14c-4280-b514-52bd3dfc2c17.mock.pstmn.io/?search=",
-            );
+          const searchForm = document.createElement("form");
+          const searchLabel = document.createElement("label");
+          const searchInput = document.createElement("input");
+          const searchBtn = document.createElement("button");
 
-          searchInput.setAttribute("class", "njg-searchInput");
+          searchForm.className = "njg-searchContainer";
+          searchLabel.htmlFor = "njg-search-input";
+          searchLabel.className = "njg-searchLabel";
+          searchLabel.textContent = "Search elements";
+
+          searchInput.id = "njg-search-input";
+          searchInput.type = "search";
+          searchInput.className = "njg-searchInput";
           searchInput.placeholder =
-            "Input value for searching special elements.";
-          searchBtn.setAttribute("class", "njg-searchBtn");
-          searchBtn.innerHTML = "search";
-          searchContainer.setAttribute("class", "njg-searchContainer");
-          searchContainer.appendChild(searchInput);
-          searchContainer.appendChild(searchBtn);
-          this.el.appendChild(searchContainer);
+            "Type 'appendData' to append, or anything else to replace";
 
-          searchInput.onchange = () => {
-            // do something to deal user input value.
+          searchBtn.type = "submit";
+          searchBtn.className = "njg-searchBtn";
+          searchBtn.textContent = "search";
+
+          searchForm.appendChild(searchLabel);
+          searchForm.appendChild(searchInput);
+          searchForm.appendChild(searchBtn);
+          this.el.appendChild(searchForm);
+
+          const baseUrl = "../assets/data/netjsonAppendData/";
+          const storagePrefix = "netjson-search-history:";
+          const memoryHistory = new Map();
+          let entrySeq = 0;
+          const nextEntryId = () => `entry-${Date.now()}-${++entrySeq}`;
+
+          const cloneSnapshot = (snapshot) => ({
+            data: JSON.parse(JSON.stringify(snapshot.data)),
+            param: [...(snapshot.param || [])],
+          });
+
+          const readSnapshot = (entryId) => {
+            if (!entryId) {
+              return null;
+            }
+            try {
+              const raw = window.sessionStorage.getItem(
+                storagePrefix + entryId,
+              );
+              if (raw) {
+                return JSON.parse(raw);
+              }
+            } catch (e) {
+              // Fall back to in-memory cache.
+            }
+            return memoryHistory.get(entryId) || null;
           };
 
-          searchBtn.onclick = () => {
-            let inputValue = searchInput.value.trim();
+          const writeSnapshot = (entryId, snapshot) => {
+            if (!entryId) {
+              return;
+            }
+            memoryHistory.set(entryId, snapshot);
+            try {
+              window.sessionStorage.setItem(
+                storagePrefix + entryId,
+                JSON.stringify(snapshot),
+              );
+            } catch (e) {
+              // Ignore storage quota/private-mode errors.
+            }
+          };
 
-            /*
-                              Pass in the relevant search value,
-                              which will re-render automatically according to the request result within the function.
-                          */
-            if (inputValue === "appendData") {
-              // appendData
-              searchFunc(inputValue, false);
-            } else {
-              searchFunc(inputValue);
+          const defaultSnapshot = {
+            query: "",
+            seq: [],
+            data: JSON.parse(JSON.stringify(this.data)),
+            param: [...this.JSONParam],
+          };
+
+          const currentState = window.history.state;
+          const initialId =
+            currentState && currentState.id ? currentState.id : nextEntryId();
+          const initQuery =
+            currentState && typeof currentState.query === "string"
+              ? currentState.query
+              : "";
+          const initSeq =
+            currentState && Array.isArray(currentState.seq)
+              ? currentState.seq
+              : [];
+          const existingInitial = readSnapshot(initialId);
+          const restoredEntries = new Set();
+          const failedEntrySeqs = new Map();
+          let queue = Promise.resolve();
+          let isPending = false;
+          let navGeneration = 0;
+
+          const applySnapshot = (snapshot) => {
+            const cloned = cloneSnapshot(snapshot);
+            return this.utils.JSONDataUpdate.call(
+              this,
+              cloned.data,
+              true,
+              false,
+            ).then(() => {
+              this.JSONParam = cloned.param;
+            });
+          };
+
+          const loadFixture = (file, isAppend) => {
+            const prevSnapshot = this.data
+              ? cloneSnapshot({data: this.data, param: this.JSONParam})
+              : cloneSnapshot(defaultSnapshot);
+            return this.utils.JSONDataUpdate.call(
+              this,
+              baseUrl + file,
+              !isAppend,
+              true,
+            )
+              .then((result) => {
+                if (!result || !this.data) {
+                  throw new Error("Failed to load NetJSON fixture data.");
+                }
+                return result;
+              })
+              .catch((err) => {
+                return applySnapshot(prevSnapshot)
+                  .catch(() => {})
+                  .then(() => {
+                    throw err;
+                  });
+              });
+          };
+
+          const replaySequence = (entryId, query, seq) => {
+            const baseChain = applySnapshot(defaultSnapshot);
+            return seq
+              .reduce((chain, file, index) => {
+                const isAppend = file === "2.json" && index >= 0;
+                return chain.then(() => loadFixture(file, isAppend));
+              }, baseChain)
+              .then(() => {
+                writeSnapshot(entryId, {
+                  query,
+                  seq,
+                  data: JSON.parse(JSON.stringify(this.data)),
+                  param: [...this.JSONParam],
+                });
+              });
+          };
+
+          if (existingInitial && existingInitial.data) {
+            const initialSnapshot = cloneSnapshot(existingInitial);
+            queue = queue
+              .then(() => applySnapshot(initialSnapshot))
+              .then(() => {
+                restoredEntries.add(initialId);
+                failedEntrySeqs.delete(initialId);
+              })
+              .catch(() => {
+                restoredEntries.delete(initialId);
+                if (initSeq.length > 0) {
+                  failedEntrySeqs.set(initialId, initSeq);
+                }
+              });
+          } else if (initSeq.length > 0) {
+            queue = queue
+              .then(() => replaySequence(initialId, initQuery, initSeq))
+              .then(() => {
+                restoredEntries.add(initialId);
+                failedEntrySeqs.delete(initialId);
+              })
+              .catch(() => {
+                restoredEntries.delete(initialId);
+                failedEntrySeqs.set(initialId, initSeq);
+              });
+          } else {
+            writeSnapshot(initialId, defaultSnapshot);
+            restoredEntries.add(initialId);
+            if (!currentState || !currentState.id) {
+              window.history.replaceState(
+                {id: initialId, query: "", seq: []},
+                "",
+              );
+            }
+          }
+
+          window.addEventListener("popstate", (event) => {
+            navGeneration += 1;
+            const state = event.state || {};
+            const entryId = state.id || null;
+            const seq = Array.isArray(state.seq) ? state.seq : [];
+            queue = queue
+              .then(() => {
+                const cached = readSnapshot(entryId);
+                if (cached && cached.data) {
+                  return applySnapshot(cached);
+                }
+                if (seq.length === 0) {
+                  return applySnapshot(defaultSnapshot);
+                }
+                return replaySequence(entryId, state.query || "", seq);
+              })
+              .then(() => {
+                if (entryId) {
+                  restoredEntries.add(entryId);
+                  failedEntrySeqs.delete(entryId);
+                }
+              })
+              .catch((err) => {
+                if (entryId) {
+                  restoredEntries.delete(entryId);
+                  if (seq.length > 0) {
+                    failedEntrySeqs.set(entryId, seq);
+                  }
+                }
+                console.error("Failed to restore search history:", err);
+              });
+          });
+
+          searchForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            if (isPending) {
+              return;
             }
 
-            searchInput.value = "";
-          };
+            const query = searchInput.value.trim();
+            const state = window.history.state || {};
+            const prevQuery =
+              typeof state.query === "string" ? state.query : "";
+            const activeEntryId = state.id || null;
+            const isCurrentRestored =
+              activeEntryId !== null && restoredEntries.has(activeEntryId);
+
+            if (query === prevQuery && isCurrentRestored) {
+              return;
+            }
+
+            const retrySeq =
+              !isCurrentRestored && query === prevQuery && activeEntryId
+                ? failedEntrySeqs.get(activeEntryId)
+                : null;
+            const isRetry = Array.isArray(retrySeq) && retrySeq.length > 0;
+            const isAppend = query === "appendData";
+            const file = isAppend ? "2.json" : "1.json";
+            const prevSeq = Array.isArray(state.seq) ? state.seq : [];
+            const nextSeq = isAppend ? [...prevSeq, file] : [file];
+
+            isPending = true;
+            const submitGeneration = navGeneration;
+            searchInput.disabled = true;
+            searchBtn.disabled = true;
+            searchInput.setCustomValidity("");
+
+            queue = queue
+              .then(() => {
+                const latestState = window.history.state || {};
+                const latestQuery =
+                  typeof latestState.query === "string"
+                    ? latestState.query
+                    : "";
+                const latestEntryId = latestState.id || null;
+                const latestRestored =
+                  latestEntryId !== null && restoredEntries.has(latestEntryId);
+
+                if (query === latestQuery && latestRestored) {
+                  if (submitGeneration === navGeneration) {
+                    searchInput.value = "";
+                  }
+                  return;
+                }
+
+                const latestRetrySeq =
+                  !latestRestored && query === latestQuery && latestEntryId
+                    ? failedEntrySeqs.get(latestEntryId)
+                    : null;
+                const shouldRetry =
+                  Array.isArray(latestRetrySeq) && latestRetrySeq.length > 0;
+
+                if (shouldRetry) {
+                  return replaySequence(
+                    latestEntryId,
+                    query,
+                    latestRetrySeq,
+                  ).then(() => {
+                    if (submitGeneration === navGeneration) {
+                      restoredEntries.add(latestEntryId);
+                      failedEntrySeqs.delete(latestEntryId);
+                      searchInput.value = "";
+                    }
+                  });
+                }
+
+                const latestPrevSeq = Array.isArray(latestState.seq)
+                  ? latestState.seq
+                  : [];
+                const restoreBeforeAppend =
+                  isAppend && latestEntryId && !latestRestored
+                    ? (() => {
+                        const failedSeq = failedEntrySeqs.get(latestEntryId);
+                        const seqToRestore =
+                          Array.isArray(failedSeq) && failedSeq.length > 0
+                            ? failedSeq
+                            : latestPrevSeq;
+                        if (seqToRestore.length === 0) {
+                          return applySnapshot(defaultSnapshot).then(() => []);
+                        }
+                        return replaySequence(
+                          latestEntryId,
+                          latestQuery,
+                          seqToRestore,
+                        ).then(() => seqToRestore);
+                      })()
+                    : Promise.resolve(latestPrevSeq);
+
+                return restoreBeforeAppend.then((baseSeq) => {
+                  if (
+                    isAppend &&
+                    latestEntryId &&
+                    !latestRestored &&
+                    submitGeneration === navGeneration
+                  ) {
+                    restoredEntries.add(latestEntryId);
+                    failedEntrySeqs.delete(latestEntryId);
+                  }
+                  const effectiveSeq = isAppend ? [...baseSeq, file] : [file];
+
+                  return loadFixture(file, isAppend).then(() => {
+                    const entryId = nextEntryId();
+                    writeSnapshot(entryId, {
+                      query,
+                      seq: effectiveSeq,
+                      data: JSON.parse(JSON.stringify(this.data)),
+                      param: [...this.JSONParam],
+                    });
+                    if (submitGeneration === navGeneration) {
+                      window.history.pushState(
+                        {id: entryId, query, seq: effectiveSeq},
+                        "",
+                      );
+                      restoredEntries.add(entryId);
+                      failedEntrySeqs.delete(entryId);
+                      searchInput.value = "";
+                    }
+                  });
+                });
+              })
+              .catch((err) => {
+                console.error("Failed to load search data:", err);
+                isPending = false;
+                searchInput.disabled = false;
+                searchBtn.disabled = false;
+                searchInput.setCustomValidity(
+                  "Failed to load search data. Please retry.",
+                );
+                searchInput.reportValidity();
+                searchInput.setCustomValidity("");
+              })
+              .finally(() => {
+                isPending = false;
+                searchInput.disabled = false;
+                searchBtn.disabled = false;
+                searchInput.focus();
+              });
+          });
         },
       });
 
